@@ -140,13 +140,14 @@ found:
 
   //allocate a usyscall page
   if ((p->usyscall = (struct usyscall *)kalloc()) == 0){
-    pte_t *pte; //holds address of page table entry returned by walk()
-    // p->pagetable = pte;
-    if (*pte & PTE_W){
-      *pte = *pte ^ PTE_W; //clears the "write access" bit with XOR
-    }
-    int process_pid = getpid();
-    
+    // pte_t *pte; //holds address of page table entry returned by walk()
+    // // p->pagetable = pte;
+    // if (*pte & PTE_W){
+    //   *pte = *pte ^ ~PTE_W; //clears the "write access" bit with XOR
+    // }
+    // int process_pid = getpid();
+
+    p->usyscall->pid = p->pid;
     freeproc(p);
     release(&p->lock);
     return 0;
@@ -221,6 +222,15 @@ proc_pagetable(struct proc *p)
     return 0;
   }
 
+  // map the usyscall page to be above the trapframe
+  if (mappages(pagetable, USYSCALL, PGSIZE, (uint64)(p->usyscall),
+               PTE_U | PTE_R) < 0) {
+    uvmunmap(pagetable, TRAMPOLINE, 1, 0);
+    uvmunmap(pagetable, TRAPFRAME, 1, 0);
+    uvmfree(pagetable, 0);
+    return 0;
+  }
+
   return pagetable;
 }
 
@@ -229,6 +239,7 @@ proc_pagetable(struct proc *p)
 void
 proc_freepagetable(pagetable_t pagetable, uint64 sz)
 {
+  uvmunmap(pagetable, USYSCALL, 1, 0); //free the page table for usyscall?
   uvmunmap(pagetable, TRAMPOLINE, 1, 0);
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
   uvmfree(pagetable, sz);
